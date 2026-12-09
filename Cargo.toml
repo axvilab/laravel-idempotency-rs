@@ -1,0 +1,27 @@
+[package]
+name = "laravel-idempotency"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT OR Apache-2.0"
+description = "Idempotency keys for Laravel Rust: a repeated POST gets the first answer back instead of running twice."
+repository = "https://github.com/axvilab/laravel-idempotency-rs"
+documentation = "https://docs.rs/laravel-idempotency"
+readme = "README.md"
+keywords = ["laravel", "idempotency", "middleware", "api", "payments"]
+categories = ["web-programming", "web-programming::http-server"]
+publish = false
+include = ["src/**", "Cargo.toml", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "CHANGELOG.md"]
+
+[dependencies]
+laravel-rust = { version = "0.3", default-features = false }
+http-body = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+hex = "0.4"
+base64 = "0.22"
+
+[dev-dependencies]
+laravel-rust = { version = "0.3", default-features = false, features = ["database", "database-sqlite"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
