@@ -10,7 +10,6 @@ documentation = "https://docs.rs/laravel-idempotency"
 readme = "README.md"
 keywords = ["laravel", "idempotency", "middleware", "api", "payments"]
 categories = ["web-programming", "web-programming::http-server"]
-publish = false
 include = ["src/**", "Cargo.toml", "README.md", "LICENSE-MIT", "LICENSE-APACHE", "CHANGELOG.md"]
 
 [dependencies]
