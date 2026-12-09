@@ -58,7 +58,7 @@ async fn a_repeated_request_gets_the_first_answer() {
         .json(serde_json::json!({ "amount": 500 }))
         .await;
     first.assert_status(201);
-    let text = first.text().to_owned();
+    let text = first.text().clone();
 
     let again = app
         .post("/api/payments")
