@@ -4,6 +4,7 @@
 
 - Tested on the Redis store and on the database store with SQLite, PostgreSQL and MySQL, besides
   the memory store.
+- An icon in the README.
 
 ## [0.1.0] - 2026-12-10
 

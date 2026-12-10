@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/axvilab/laravel-idempotency-rs/main/assets/logo.png" alt="laravel-idempotency" width="128">
+</p>
+
 # laravel-idempotency
 
 Idempotency keys for [Laravel Rust](https://github.com/laravel/rust-framework). A client that sends
