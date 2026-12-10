@@ -29,9 +29,52 @@ async fn slow() -> String {
     format!("slow {number}")
 }
 
-fn app() -> Application {
-    Application::configure()
+/// Where the cache keeps keys and answers in a test.
+enum Store {
+    Memory,
+    Database(Box<laravel::config::database::ConnectionConfig>),
+    #[cfg_attr(not(feature = "redis"), allow(dead_code))]
+    Redis(String),
+}
+
+static PREFIX: AtomicUsize = AtomicUsize::new(0);
+
+/// An application whose cache is `store`, under a prefix of its own, with the routes the tests send to.
+async fn app(store: Store) -> Application {
+    let prefix = format!(
+        "idempotency-test-{}-{}-",
+        std::process::id(),
+        PREFIX.fetch_add(1, Ordering::SeqCst)
+    );
+    let (kind, database) = match &store {
+        Store::Memory => ("memory", None),
+        Store::Database(connection) => ("database", Some((**connection).clone())),
+        Store::Redis(_) => ("redis", None),
+    };
+    let redis = match store {
+        Store::Redis(url) => Some(url),
+        _ => None,
+    };
+    let app = Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([("CACHE_STORE", kind)])
+        .with_config(move |config, _| {
+            config.cache.prefix = prefix;
+            if let Some(connection) = database {
+                config.database.default = "app".into();
+                config.database.add_connection("app", connection);
+            }
+            #[cfg(feature = "redis")]
+            if let Some(url) = redis {
+                use laravel::config::redis::ConnectionConfig;
+                config
+                    .redis
+                    .add_connection("default", ConnectionConfig::new(url.clone()));
+                config.redis.add_connection("cache", ConnectionConfig::new(url));
+            }
+            #[cfg(not(feature = "redis"))]
+            let _ = redis;
+        })
         .with_routing(|routing, _| {
             routing.api(|route| {
                 route.post("/payments", pay).middleware(Idempotent::new());
@@ -46,12 +89,82 @@ fn app() -> Application {
                 route.post("/slow", slow).middleware(Idempotent::new());
             });
         })
-        .create()
+        .create();
+    if kind == "database" {
+        create_tables(&app).await;
+    }
+    app
 }
 
-#[tokio::test]
-async fn a_repeated_request_gets_the_first_answer() {
-    let app = app();
+/// The database store's tables, once per database.
+async fn create_tables(app: &Application) {
+    use laravel::db::{AssertSqlSafe, DatabaseManager, Driver};
+    let connection = app
+        .resolve::<DatabaseManager>()
+        .await
+        .default_connection()
+        .expect("the test database");
+    let (key, value, time) = match connection.driver() {
+        Driver::MySql | Driver::MariaDb => ("`key`", "`value` MEDIUMTEXT", "DATETIME(6)"),
+        _ => ("\"key\"", "\"value\" TEXT", "TIMESTAMP(6)"),
+    };
+    for sql in [
+        format!(
+            "CREATE TABLE IF NOT EXISTS cache ({key} VARCHAR(255) NOT NULL PRIMARY KEY, {value} NOT NULL, expiration {time} NOT NULL)"
+        ),
+        format!(
+            "CREATE TABLE IF NOT EXISTS cache_locks ({key} VARCHAR(255) NOT NULL PRIMARY KEY, owner VARCHAR(255) NOT NULL, expiration {time} NOT NULL)"
+        ),
+    ] {
+        // Tests running at once may race to create them; one wins.
+        let _ = connection.query(AssertSqlSafe(sql)).statement().await;
+    }
+}
+
+/// Each scenario on each store: memory, SQLite, and, with their features and the servers in
+/// `IDEMPOTENCY_TEST_POSTGRES_URL`, `IDEMPOTENCY_TEST_MYSQL_URL` and `IDEMPOTENCY_TEST_REDIS_URL`,
+/// PostgreSQL, MySQL and Redis.
+macro_rules! on_each_store {
+    ($($scenario:ident),* $(,)?) => {
+        mod memory { $( #[tokio::test] async fn $scenario() { super::$scenario(super::app(super::Store::Memory).await).await } )* }
+        mod sqlite {
+            $( #[tokio::test] async fn $scenario() {
+                let directory = std::env::temp_dir().join(format!("idempotency-{}-{}", std::process::id(), stringify!($scenario)));
+                let _ = std::fs::remove_file(&directory);
+                let mut connection = laravel::config::database::ConnectionConfig::new(format!("sqlite://{}?mode=rwc", directory.display()));
+                connection.max_connections = 1;
+                super::$scenario(super::app(super::Store::Database(Box::new(connection))).await).await;
+                let _ = std::fs::remove_file(&directory);
+            } )*
+        }
+        #[cfg(feature = "postgres")]
+        mod postgres { $( #[tokio::test] async fn $scenario() {
+            let url = std::env::var("IDEMPOTENCY_TEST_POSTGRES_URL").expect("IDEMPOTENCY_TEST_POSTGRES_URL");
+            super::$scenario(super::app(super::Store::Database(Box::new(laravel::config::database::ConnectionConfig::new(url)))).await).await
+        } )* }
+        #[cfg(feature = "mysql")]
+        mod mysql { $( #[tokio::test] async fn $scenario() {
+            let url = std::env::var("IDEMPOTENCY_TEST_MYSQL_URL").expect("IDEMPOTENCY_TEST_MYSQL_URL");
+            super::$scenario(super::app(super::Store::Database(Box::new(laravel::config::database::ConnectionConfig::new(url)))).await).await
+        } )* }
+        #[cfg(feature = "redis")]
+        mod redis { $( #[tokio::test] async fn $scenario() {
+            let url = std::env::var("IDEMPOTENCY_TEST_REDIS_URL").expect("IDEMPOTENCY_TEST_REDIS_URL");
+            super::$scenario(super::app(super::Store::Redis(url)).await).await
+        } )* }
+    };
+}
+
+on_each_store!(
+    a_repeated_request_gets_the_first_answer,
+    the_same_key_with_another_body_is_refused,
+    a_key_is_optional_unless_required,
+    a_key_is_the_callers_own_unless_global,
+    a_server_error_is_not_kept,
+    a_key_still_running_is_a_conflict,
+);
+
+async fn a_repeated_request_gets_the_first_answer(app: Application) {
     let first = app
         .post("/api/payments")
         .header("Idempotency-Key", "\"pay-1\"")
@@ -77,9 +190,7 @@ async fn a_repeated_request_gets_the_first_answer() {
     assert_ne!(other.text(), text, "another key runs again");
 }
 
-#[tokio::test]
-async fn the_same_key_with_another_body_is_refused() {
-    let app = app();
+async fn the_same_key_with_another_body_is_refused(app: Application) {
     app.post("/api/payments")
         .header("Idempotency-Key", "body-1")
         .json(serde_json::json!({ "amount": 500, "currency": "UAH" }))
@@ -115,9 +226,7 @@ async fn the_same_key_with_another_body_is_refused() {
         .assert_header("idempotent-replayed", "true");
 }
 
-#[tokio::test]
-async fn a_key_is_optional_unless_required() {
-    let app = app();
+async fn a_key_is_optional_unless_required(app: Application) {
     app.post("/api/payments")
         .json(serde_json::json!({}))
         .await
@@ -134,9 +243,7 @@ async fn a_key_is_optional_unless_required() {
         .assert_status(400);
 }
 
-#[tokio::test]
-async fn a_key_is_the_callers_own_unless_global() {
-    let app = app();
+async fn a_key_is_the_callers_own_unless_global(app: Application) {
     let alice = app
         .post("/api/payments")
         .header("Authorization", "Bearer alice")
@@ -169,9 +276,7 @@ async fn a_key_is_the_callers_own_unless_global() {
         .assert_header("idempotent-replayed", "true");
 }
 
-#[tokio::test]
-async fn a_server_error_is_not_kept() {
-    let app = app();
+async fn a_server_error_is_not_kept(app: Application) {
     let first = app
         .post("/api/failing")
         .header("Idempotency-Key", "fail-1")
@@ -190,9 +295,7 @@ async fn a_server_error_is_not_kept() {
     );
 }
 
-#[tokio::test]
-async fn a_key_still_running_is_a_conflict() {
-    let app = app();
+async fn a_key_still_running_is_a_conflict(app: Application) {
     let first = app
         .post("/api/slow")
         .header("Idempotency-Key", "slow-1")

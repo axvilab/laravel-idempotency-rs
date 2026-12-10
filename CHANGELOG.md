@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-10
+
+- Tested on the Redis store and on the database store with SQLite, PostgreSQL and MySQL, besides
+  the memory store.
+
 ## [0.1.0] - 2026-12-10
 
 - `Idempotent` middleware: keeps the first answer for an `Idempotency-Key` and gives it to every

@@ -47,7 +47,19 @@ Idempotent::new()
 
 The middleware works on `POST` and `PATCH` requests; others pass through. Keys and answers live in
 the application's cache, and a key's first request holds a cache lock, so the store must support
-locks. This release is tested with the memory store.
+locks. It is tested on the memory and Redis stores and on the database store with SQLite,
+PostgreSQL and MySQL.
+
+## Testing
+
+```sh
+cargo test
+# the other stores, against disposable servers
+IDEMPOTENCY_TEST_REDIS_URL=redis://127.0.0.1:6379 \
+IDEMPOTENCY_TEST_POSTGRES_URL=postgres://postgres:secret@127.0.0.1:5432/postgres \
+IDEMPOTENCY_TEST_MYSQL_URL=mysql://root:secret@127.0.0.1:3306/idempotency \
+  cargo test --features redis,postgres,mysql
+```
 
 ## License
 
