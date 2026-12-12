@@ -4,6 +4,13 @@
 
 # laravel-idempotency
 
+<p>
+  <a href="https://crates.io/crates/laravel-idempotency"><img src="https://img.shields.io/crates/v/laravel-idempotency.svg" alt="crates.io"></a>
+  <a href="https://docs.rs/laravel-idempotency"><img src="https://img.shields.io/docsrs/laravel-idempotency" alt="docs.rs"></a>
+  <a href="https://github.com/axvilab/laravel-idempotency-rs/actions/workflows/ci.yml"><img src="https://github.com/axvilab/laravel-idempotency-rs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="#license"><img src="https://img.shields.io/crates/l/laravel-idempotency.svg" alt="MIT or Apache-2.0"></a>
+</p>
+
 Idempotency keys for [Laravel Rust](https://github.com/laravel/rust-framework). A client that sends
 a `POST` with an `Idempotency-Key` header and sends it again, because the connection dropped before
 the answer came, gets the first answer back: the handler runs once, and a payment isn't taken twice.

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["README.md", "CHANGELOG.md", "LICENSE-*", "assets/**"]
+  pull_request:
+    paths-ignore: ["README.md", "CHANGELOG.md", "LICENSE-*", "assets/**"]
+
+# A newer push to the same branch cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # No debug info: the test binaries link faster without it, and a failing test still names its
+  # file and line.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --features redis,postgres,mysql -- -D warnings
+
+  # Every scenario runs on the memory store and on SQLite, and with the features on Redis,
+  # PostgreSQL and MySQL too.
+  test:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: secret
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: secret
+          MYSQL_DATABASE: idempotency
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -psecret" --health-interval 5s --health-retries 20
+    env:
+      IDEMPOTENCY_TEST_REDIS_URL: redis://127.0.0.1:6379
+      IDEMPOTENCY_TEST_POSTGRES_URL: postgres://postgres:secret@127.0.0.1:5432/postgres
+      IDEMPOTENCY_TEST_MYSQL_URL: mysql://root:secret@127.0.0.1:3306/idempotency
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99"
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo test --features redis,postgres,mysql
