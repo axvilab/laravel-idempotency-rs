@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-12-16
+
+### Changed
+
+- Requires Laravel Rust 0.4. Applications on 0.3 stay on laravel-idempotency 0.1.
+
 ## [0.1.1] - 2026-12-10
 
 - Tested on the Redis store and on the database store with SQLite, PostgreSQL and MySQL, besides
