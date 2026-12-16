@@ -16,8 +16,6 @@ a `POST` with an `Idempotency-Key` header and sends it again, because the connec
 the answer came, gets the first answer back: the handler runs once, and a payment isn't taken twice.
 
 ```rust
-use laravel_idempotency::Idempotent;
-
 route.post("/payments", pay).middleware(Idempotent::new().required());
 ```
 
@@ -39,27 +37,24 @@ The answers follow the IETF draft
 A JSON body is compared by its values, so the order of its keys and its spacing don't matter. Server
 errors (5xx) aren't kept, so the client may try again. `Set-Cookie` is never replayed.
 
-## Settings
+## Installation
 
-```rust
-use std::time::Duration;
-use laravel_idempotency::{Fingerprint, Idempotent, Scope};
-
-Idempotent::new()
-    .required()                          // a request without a key is a 400
-    .expires(Duration::from_hours(24))   // how long an answer is kept (a day by default)
-    .running(Duration::from_secs(60))    // how long a first request may run before another may
-    .store("redis")                      // the cache store; the default store otherwise
-    .scope(Scope::Caller)                // keys apart per Authorization header or session (default),
-                                         // or Scope::Global
-    .fingerprint(Fingerprint::Body)      // compare bodies (default), or Fingerprint::None
-    .body_limit(1024 * 1024);            // the largest body kept, in bytes
+```toml
+[dependencies]
+laravel-idempotency = "0.2"
 ```
 
-The middleware works on `POST` and `PATCH` requests; others pass through. Keys and answers live in
-the application's cache, and a key's first request holds a cache lock, so the store must support
-locks. It is tested on the memory and Redis stores and on the database store with SQLite,
-PostgreSQL and MySQL.
+Put the middleware on a route, as above. Keys and answers live in the application's cache, so there is no table to create.
+It is tested on the memory and Redis stores and on the database store with SQLite, PostgreSQL and MySQL.
+
+## Documentation
+
+- [Start](https://github.com/axvilab/laravel-idempotency-rs/blob/main/docs/index.md) and
+  [installation](https://github.com/axvilab/laravel-idempotency-rs/blob/main/docs/installation.md)
+- [Sending requests](https://github.com/axvilab/laravel-idempotency-rs/blob/main/docs/clients.md): keys, and when to
+  send again
+- [Settings](https://github.com/axvilab/laravel-idempotency-rs/blob/main/docs/settings.md)
+- [Answers](https://github.com/axvilab/laravel-idempotency-rs/blob/main/docs/answers.md)
 
 ## Testing
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1] - 2026-12-17
+
+### Changed
+
+- The documentation is in pages, in `docs/`, and the README is a short start. A test checks the code
+  they show.
+
 ## [0.2.0] - 2026-12-16
 
 ### Changed
