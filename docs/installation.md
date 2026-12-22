@@ -6,11 +6,11 @@ order: 2
 
 # Installation
 
-You need Laravel Rust 0.4.
+You need Laravel Rust 0.5.
 
 ```toml
 [dependencies]
-laravel-idempotency = "0.2"
+laravel-idempotency = "0.3"
 ```
 
 There is no provider to register and no table to create. Put the middleware on the routes that must not run twice:
