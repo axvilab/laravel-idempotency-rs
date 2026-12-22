@@ -41,7 +41,7 @@ errors (5xx) aren't kept, so the client may try again. `Set-Cookie` is never rep
 
 ```toml
 [dependencies]
-laravel-idempotency = "0.2"
+laravel-idempotency = "0.3"
 ```
 
 Put the middleware on a route, as above. Keys and answers live in the application's cache, so there is no table to create.
