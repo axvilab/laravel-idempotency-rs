@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-27
+
+### Changed
+
+- Laravel Rust 0.7 is required.
+
 ## [0.3.0] - 2026-12-22
 
 ### Changed
